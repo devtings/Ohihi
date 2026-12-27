@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ohuhu marker matcher</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
+<style>
+/* Neutral white, grey and black only: a coloured interface would change how the swatches look. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191919);--ink:light-dark(#161616,#f3f3f3);--soft:light-dark(#5c5c5c,#b4b4b4);--line:light-dark(#d4d4d4,#444);--fill:light-dark(#f1f1f1,#282828)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,40px);line-height:1.05;font-weight:600}h2{font-size:21px;line-height:1.2;font-weight:600}
+button,input,textarea{font:inherit;color:inherit}
+button,.file{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:hover,.file:hover{background:var(--fill)}.main{background:var(--ink)!important;color:var(--bg);border-color:var(--ink);font-weight:500}
+:is(button,input,textarea,summary,canvas):focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.soft{color:var(--soft);font-size:15px}[hidden]{display:none!important}
+.wrap{max-width:1240px;margin:auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding-block:24px 20px!important}
+header p{margin-top:6px}.file input{position:absolute;opacity:0;width:1px;height:1px}
+</style>
+<header class="wrap"><div><h1>Ohuhu marker matcher</h1><p class="soft">Drop, paste or choose a picture. It stays in your browser and is never uploaded.</p></div>
+<label class="file main">Choose a picture<input type="file" id="file" accept="image/*"></label></header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,11fr) minmax(0,12fr);gap:36px}.left{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow-y:auto;padding:3px;margin:-3px}}
+.stage{position:relative;background:var(--fill);border-radius:10px;overflow:hidden;display:grid;place-items:center}
+.stage canvas{display:block;max-width:100%;max-height:52vh;cursor:crosshair}
+.drag .stage{outline:3px dashed var(--ink);outline-offset:-10px}
+#loupe{position:absolute;width:112px;pointer-events:none;border:2px solid #fff;box-shadow:0 0 0 1px #000,0 4px 14px #0006;border-radius:8px;overflow:hidden;background:#fff;color:#111;text-align:center;font-size:14px}
+#loupe canvas{width:108px;height:108px;image-rendering:pixelated;max-height:none}
+#bar{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-top:10px}#bar i{display:block;min-width:3px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.tools button[aria-pressed=true],.seg input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#msg{min-height:24px;margin-top:10px}
+.set{display:grid;gap:14px;border-top:1px solid var(--line);margin-top:10px;padding-top:16px}
+.set label.r{display:grid;grid-template-columns:auto 1fr 2.2em;gap:14px;align-items:center}input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
+fieldset{border:0;padding:0;margin:0}legend{padding:0;margin-bottom:6px}
+.seg{display:flex}.seg label{flex:1}.seg input{position:absolute;opacity:0}.seg span{display:flex;min-height:44px;align-items:center;justify-content:center;border:1px solid var(--line);margin-left:-1px;cursor:pointer;font-size:15px}
+.seg label:first-child span{border-radius:8px 0 0 8px}.seg label:last-child span{border-radius:0 8px 8px 0}.seg input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px;position:relative}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.ck input{width:20px;height:20px;accent-color:var(--ink);flex:none}
+</style>
+<main class="wrap"><section class="left" aria-label="Picture and settings">
+<div class="stage" id="stage"><canvas id="cv" aria-label="Your picture. Click a spot to match its colour."></canvas><div id="loupe" hidden><canvas width="11" height="11"></canvas><span></span></div></div>
+<div id="bar" aria-hidden="true"></div>
+<div class="tools"><button id="prev" aria-pressed="false">Preview in markers</button><button id="wb" aria-pressed="false">Fix photo colour</button><button id="wbx" hidden>Undo colour fix</button></div>
+<p id="msg" class="soft" role="status"></p>
+<div class="set">
+<label class="r"><span>Colours to find, up to</span><input type="range" id="k" min="3" max="24" value="16"><output id="kn">16</output></label>
+<fieldset><legend>Match against</legend><div class="seg" id="line"><label><input type="radio" name="line" value="" checked><span>All lines</span></label><label><input type="radio" name="line" value="H"><span>Honolulu</span></label><label><input type="radio" name="line" value="O"><span>Oahu</span></label><label><input type="radio" name="line" value="K"><span>Kaala</span></label></div>
+<label class="ck"><input type="checkbox" id="own"><span>Only markers I own <span class="soft" id="ownn"></span></span></label>
+<label class="ck" id="unkl"><input type="checkbox" id="unk"><span>Include 54 markers whose line isn’t confirmed</span></label></fieldset>
+</div></section>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}.top div{display:flex;gap:8px}
+#hexf{display:flex;gap:8px;margin:14px 0 4px}#hexf input{flex:1;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);max-width:260px}
+.row{padding-block:16px;border-bottom:1px solid var(--line)}
+.pair{display:grid;grid-template-columns:1fr 1.5fr;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+.pair>div{padding:10px 14px;min-height:84px;display:flex;flex-direction:column;justify-content:space-between;font-size:15px;line-height:1.25;box-shadow:inset 0 0 0 1px #8883}
+.pair b{font-size:25px;font-weight:600;line-height:1}
+.say{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;margin:8px 0;font-size:15px}.say button{min-height:32px;padding:2px 10px;font-size:14px;margin-left:auto}
+.say strong{font-weight:600}
+.alt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.alt button{display:block;padding:0;overflow:hidden;text-align:left;font-size:13px;line-height:1.25;border-radius:8px}
+.alt i{display:block;height:30px}.alt span{display:block;padding:5px 7px 6px}.alt b{display:block;font-size:15px;font-weight:600}
+.alt button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:0}
+.note{font-size:14px;color:var(--soft);margin-top:8px}
+@media(max-width:560px){.alt{grid-template-columns:repeat(3,minmax(0,1fr))}.pair b{font-size:22px}}
+</style>
+<section aria-label="Matches"><div class="top"><h2 id="count">Finding colours</h2><div><button id="copy">Copy list</button><button id="copyj">Copy JSON</button></div></div>
+<p class="soft">The score is the visible difference: under 2 is hard to see, over 10 is obvious. Tap another marker to use it instead.</p>
+<form id="hexf"><input id="hex" aria-label="Colour as hex" placeholder="Add a hex, e.g. #3A7CA5" autocomplete="off" spellcheck="false"><button>Match it</button></form>
+<textarea id="out" hidden readonly rows="8" aria-label="Text to copy" style="width:100%"></textarea>
+<div id="rows"></div></section></main>
+
+<style>
+.mine{background:var(--fill);margin-top:48px;padding-block:32px}
+.mine .add{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.mine textarea{width:100%;min-height:76px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin-top:14px}
+#grid h3{font-size:16px;font-weight:600;margin:20px 0 8px}#grid div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+#grid button{padding:0 8px 0 0;justify-content:flex-start;gap:8px;overflow:hidden;font-size:15px;color:var(--soft)}#grid button i{width:30px;align-self:stretch;margin-block:-8px;min-height:44px;flex:none}
+#grid button[aria-pressed=true]{color:var(--ink);font-weight:600;box-shadow:0 0 0 2px var(--ink)}
+.about{padding-block:32px 48px}.about p{max-width:68ch;margin-top:10px}
+</style>
+<section class="mine"><div class="wrap"><h2>Markers I own</h2><p class="soft" id="ownmsg">Loading your saved list.</p>
+<textarea id="paste" aria-label="Marker codes to add" placeholder="Paste codes from your caps, such as Y111, B08, RV17. Old codes work when they point to one marker."></textarea>
+<div class="add"><button class="main" id="addc">Add these codes</button><button data-all="H">Add all Honolulu</button><button data-all="O">Add all Oahu</button><button data-all="K">Add all Kaala</button><button id="clear">Clear list</button><button id="undo" hidden>Undo</button></div>
+<button id="show" aria-expanded="false">Tick markers one by one</button><div id="grid" hidden></div></div></section>
+<section class="about wrap"><h2>How far to trust a match</h2><p>Marker colours come from Ohuhu’s own printed charts, plus the community catalogue at <a href="https://nicgrayson.com/marker-tracker/" style="color:inherit">nicgrayson.com</a> for 63 newer ones. The charts look duller than the ink does on paper, so treat a match as a shortlist and swatch it before you commit. Fluorescent inks can’t be shown on a screen at all.</p><p>Matching uses CIEDE2000, a standard measure of how different two colours look. This is an independent tool, not made by Ohuhu.</p></section>
+
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hx=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('').toUpperCase();
+const un=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+
+/* ---------- colour maths ---------- */
+const LIN=Float64Array.from({length:256},(_,v)=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});
+const enc=v=>{v=Math.max(0,Math.min(1,v));return 255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)};
+const lf=t=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116;
+const lab=(r,g,b)=>{r=LIN[Math.round(r)];g=LIN[Math.round(g)];b=LIN[Math.round(b)];
+  const x=lf((.412453*r+.35758*g+.180423*b)/.95047),y=lf(.212671*r+.71516*g+.072169*b),z=lf((.019334*r+.119193*g+.950227*b)/1.08883);
+  return [116*y-16,500*(x-y),200*(y-z)]};
+const D=Math.PI/180,p7=25**7;
+function de(p,q){ // CIEDE2000
+  const C=(Math.hypot(p[1],p[2])+Math.hypot(q[1],q[2]))/2,G=1.5-.5*Math.sqrt(C**7/(C**7+p7)),a=p[1]*G,b=q[1]*G;
+  const c1=Math.hypot(a,p[2]),c2=Math.hypot(b,q[2]),H=(y,x)=>x||y?(Math.atan2(y,x)/D+360)%360:0,h1=H(p[2],a),h2=H(q[2],b),z=c1*c2===0;
+  let d=z?0:h2-h1;if(d>180)d-=360;if(d<-180)d+=360;
+  const L=(p[0]+q[0])/2-50,c=(c1+c2)/2;let h=h1+h2;if(!z){if(Math.abs(h1-h2)<=180)h/=2;else h=(h<360?h+360:h-360)/2}
+  const T=1-.17*Math.cos((h-30)*D)+.24*Math.cos(2*h*D)+.32*Math.cos((3*h+6)*D)-.2*Math.cos((4*h-63)*D);
+  const l=(q[0]-p[0])/(1+.015*L*L/Math.sqrt(20+L*L)),k=(c2-c1)/(1+.045*c),e=2*Math.sqrt(c1*c2)*Math.sin(d*D/2)/(1+.015*c*T);
+  const R=-2*Math.sqrt(c**7/(c**7+p7))*Math.sin(60*Math.exp(-(((h-275)/25)**2))*D);
+  return Math.sqrt(Math.max(0,l*l+k*k+e*e+R*k*e))}
+const d2=(p,q)=>(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2;
+
+/* ---------- main colours of a picture ---------- */
+function findColours(im,k){
+  const {width:W,height:H,data:p}=im,st=Math.max(1,Math.sqrt(W*H/400000)),n=new Float64Array(32768),w=new Float64Array(32768),S=[0,1,2].map(()=>new Float64Array(32768));
+  const far=(i,j)=>Math.max(Math.abs(p[i]-p[j]),Math.abs(p[i+1]-p[j+1]),Math.abs(p[i+2]-p[j+2]));
+  for(let fy=0;fy<H;fy+=st)for(let fx=0;fx<W;fx+=st){const x=fx|0,y=fy|0,i=(y*W+x)*4;if(p[i+3]<128)continue;
+    const r=x+1<W?i+4:i-4,d=y+1<H?i+W*4:i-W*4,l=x?i-4:i,u=y?i-W*4:i;
+    const f=Math.max(W>1?far(i,r):0,H>1?far(i,d):0,far(i,l),far(i,u))<=14?1:.03; // soft edges count for little
+    const b=(p[i]>>3)<<10|(p[i+1]>>3)<<5|p[i+2]>>3;n[b]++;w[b]+=f;for(let c=0;c<3;c++)S[c][b]+=p[i+c]*f}
+  const B=[];let tot=0;for(let b=0;b<32768;b++)if(n[b]){const c=S.map(s=>s[b]/w[b]);tot+=n[b];B.push({n:n[b],w:w[b],c,l:lab(...c),s:0,g:(b>>11)<<8|((b>>6)&15)<<4|(b>>1)&15})}
+  if(!B.length)return [];
+  // a gradient is many small steps, so weigh each step by its whole neighbourhood
+  const Q=new Float64Array(4096);for(const b of B)Q[b.g]+=b.w;for(const b of B){b.a=Q[b.g]**.7;b.s=b.a*b.w/Q[b.g]}
+  B.sort((a,b)=>b.w-a.w);
+  let M=[B[0].l];const m=B.map(b=>d2(b.l,M[0]));
+  while(M.length<Math.min(k,B.length)){let best=-1,at=0;B.forEach((b,i)=>{const v=b.a*m[i];if(v>best){best=v;at=i}});if(best<=0)break;const c=B[at].l;M.push(c);B.forEach((b,i)=>m[i]=Math.min(m[i],d2(b.l,c)))}
+  const near=(l,A)=>{let v=1e9,at=0;for(let i=0;i<A.length;i++){const d=d2(l,A[i]);if(d<v){v=d;at=i}}return at};
+  for(let t=0;t<12;t++){const s=M.map(()=>[0,0,0,0]);for(const b of B){const g=s[near(b.l,M)];g[3]+=b.s;for(let c=0;c<3;c++)g[c]+=b.l[c]*b.s}M=M.map((o,i)=>s[i][3]?s[i].slice(0,3).map(v=>v/s[i][3]):o)}
+  // each group is shown by its most common real colour, not a blend
+  const G=M.map(()=>[]);for(const b of B)G[near(b.l,M)].push(b);
+  let P=G.filter(g=>g.length).map(g=>{const t=g[0].l;let s=[0,0,0],q=0;for(const b of g)if(d2(b.l,t)<9){q+=b.w;for(let c=0;c<3;c++)s[c]+=b.c[c]*b.w}s=s.map(v=>v/q);return {c:s,l:lab(...s),w:g.reduce((a,b)=>a+b.w,0)}}).sort((a,b)=>b.w-a.w);
+  P=P.filter((x,i)=>!P.slice(0,i).some(y=>de(x.l,y.l)<2.5));
+  const share=A=>{const s=A.map(()=>[0,0]);for(const b of B){const g=s[near(b.l,A.map(x=>x.l))];g[0]+=b.n;g[1]+=b.w}return s};
+  let s=share(P);const keep=P.filter((_,i)=>s[i][1]/tot>.0008);if(keep.length){P=keep;s=share(P)}
+  return P.map((x,i)=>({hex:hx(x.c),lab:lab(...un(hx(x.c))),share:s[i][0]/tot})).sort((a,b)=>b.share-a.share)}
+
+/* ---------- state ---------- */
+let MK=[],BY={},src=null,orig=null,pal=[],picks=[],chosen={},owned=new Set(),mode='',preview=false,hot=-1,cols=null;
+const line=()=>document.querySelector('[name=line]:checked').value;
+const pool=()=>MK.filter(m=>(line()?m.lines.includes(line()):m.lines||$('unk').checked)&&(!$('own').checked||owned.has(m.code)));
+const match=(l,A)=>A.map(m=>({m,d:de(l,m.lab)})).sort((a,b)=>a.d-b.d).slice(0,5);
+const word=d=>d<2?'Very close':d<5?'Close':d<10?'Noticeably different':'No close match';
+const say=t=>{$('msg').textContent=t};
+const HINT='Click the picture to match an exact spot.';
+
+/* ---------- picture ---------- */
+let small=null,lbl=null;
+function paint(){if(!small)return;
+  if(!preview&&hot<0){cx.putImageData(small,0,0);return}
+  const o=new ImageData(new Uint8ClampedArray(small.data),small.width,small.height),q=o.data;
+  for(let i=0,j=0;i<q.length;i+=4,j++){const g=lbl[j];if(preview&&cols[g]){[q[i],q[i+1],q[i+2]]=cols[g]}
+    if(hot>=0&&g!==hot){const v=q[i]*.3+q[i+1]*.59+q[i+2]*.11;q[i]=q[i+1]=q[i+2]=v*.22+190}}
+  cx.putImageData(o,0,0)}
+function label(){const n=small.width*small.height,p=small.data,C=new Int16Array(32768).fill(-1);lbl=new Uint8Array(n);
+  for(let j=0,i=0;j<n;j++,i+=4){const b=(p[i]>>3)<<10|(p[i+1]>>3)<<5|p[i+2]>>3;let g=C[b];if(g<0){const l=lab(p[i],p[i+1],p[i+2]);let v=1e9;pal.forEach((c,t)=>{const d=d2(l,c.lab);if(d<v){v=d;g=t}});C[b]=g=Math.max(0,g)}lbl[j]=g}}
+function show(){const s=Math.min(1,1000/Math.max(src.width,src.height)),t=document.createElement('canvas');t.width=src.width;t.height=src.height;t.getContext('2d').putImageData(src,0,0);
+  cv.width=Math.max(1,Math.round(src.width*s));cv.height=Math.max(1,Math.round(src.height*s));cx.imageSmoothingQuality='high';cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(t,0,0,cv.width,cv.height);small=cx.getImageData(0,0,cv.width,cv.height)}
+function analyse(){pal=findColours(src,+$('k').value);hot=-1;label();render()}
+function take(c){orig=c.getContext('2d').getImageData(0,0,c.width,c.height);src=orig;picks=[];chosen={};setMode('');$('wbx').hidden=true;show();analyse()}
+async function load(f){if(!f)return;say('Reading your picture.');let b;
+  try{b=await createImageBitmap(f)}catch{say('This browser can’t open that file. Save it as a JPEG or PNG and try again.');return}
+  const s=Math.min(1,2000/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*s));c.height=Math.max(1,Math.round(b.height*s));
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(b,0,0,c.width,c.height);take(c);say(pal.length?HINT:'That picture is fully transparent, so there is nothing to match.')}
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();load(f)}});
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');load(e.dataTransfer.files[0])});
+
+/* ---------- clicking the picture ---------- */
+const spot=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height].map((v,i)=>{const n=i?src.height:src.width;return Math.max(0,Math.min(n-1,Math.floor(v*n)))})};
+function area(x,y,r){const c=[[],[],[]];for(let j=Math.max(0,y-r);j<=Math.min(src.height-1,y+r);j++)for(let i=Math.max(0,x-r);i<=Math.min(src.width-1,x+r);i++){const o=(j*src.width+i)*4;if(src.data[o+3]>127)for(let k=0;k<3;k++)c[k].push(src.data[o+k])}
+  return c[0].length?c.map(a=>a.sort((p,q)=>p-q)[a.length>>1]):null}
+function setMode(m){mode=m;$('wb').setAttribute('aria-pressed',m==='wb')}
+cv.onclick=e=>{if(!src)return;const [x,y]=spot(e);
+  if(mode==='wb'){const a=area(x,y,Math.max(2,Math.round(src.width/250)));if(!a)return;const l=lab(...a);
+    if(l[0]<45){say('That spot is too dark to use as white. Click paper, or something else that should be white.');return}
+    if(Math.hypot(l[1],l[2])>45){say('That spot looks strongly coloured. Click something that should be white.');return}
+    const g=a.map(v=>1/LIN[v]),T=g.map(k=>Uint8ClampedArray.from({length:256},(_,v)=>enc(LIN[v]*k))),o=new ImageData(new Uint8ClampedArray(src.data),src.width,src.height);
+    for(let i=0;i<o.data.length;i+=4)for(let c=0;c<3;c++)o.data[i+c]=T[c][o.data[i+c]];
+    src=o;picks=[];setMode('');$('wbx').hidden=false;show();analyse();say('Colour fixed using that spot as white. It can’t remove shadows or glare.');return}
+  const a=area(x,y,1);if(!a){say('That spot is transparent.');return}add(hx(a))};
+function add(h){picks=[{hex:h,lab:lab(...un(h)),pick:true},...picks.filter(p=>p.hex!==h)].slice(0,12);render();say(h+' added to the top of the list.')}
+const lp=$('loupe'),lx=lp.firstChild.getContext('2d');
+cv.onpointermove=e=>{if(!src||e.pointerType==='touch')return;const [x,y]=spot(e),t=new ImageData(11,11);for(let j=0;j<11;j++)for(let i=0;i<11;i++){const a=x+i-5,b=y+j-5,o=(j*11+i)*4;if(a>=0&&b>=0&&a<src.width&&b<src.height){const s=(b*src.width+a)*4;for(let k=0;k<4;k++)t.data[o+k]=src.data[s+k]}}
+  lx.putImageData(t,0,0);const c=area(x,y,1);lp.lastChild.textContent=c?hx(c):'Clear';lp.hidden=false;
+  const r=$('stage').getBoundingClientRect();let X=e.clientX-r.left+18,Y=e.clientY-r.top+18;if(X+114>r.width)X-=150;if(Y+136>r.height)Y-=172;lp.style.left=Math.max(0,X)+'px';lp.style.top=Math.max(0,Y)+'px'};
+cv.onpointerleave=()=>lp.hidden=true;
+$('wb').onclick=()=>{if(mode==='wb'){setMode('');say(HINT);return}setMode('wb');preview=false;$('prev').setAttribute('aria-pressed',false);hot=-1;paint();say('Now click something in the photo that should be white, such as paper.')};
+$('wbx').onclick=()=>{src=orig;picks=[];$('wbx').hidden=true;show();analyse();say('Back to the original colours.')};
+$('prev').onclick=()=>{preview=!preview;$('prev').setAttribute('aria-pressed',preview);paint();say(preview?'Showing each area in its chosen marker, without blending or layering.':HINT)};
+$('hexf').onsubmit=e=>{e.preventDefault();let v=$('hex').value.trim().replace(/^#/,'');if(/^[0-9a-f]{3}$/i.test(v))v=[...v].map(c=>c+c).join('');if(!/^[0-9a-f]{6}$/i.test(v)){say('');$('hex').setCustomValidity('Use six characters, 0–9 and A–F');$('hex').reportValidity();return}add('#'+v.toUpperCase());$('hex').value=''};
+$('hex').oninput=()=>$('hex').setCustomValidity('');
+
+/* ---------- results ---------- */
+const on=l=>l[0]>58?'#111':'#fff';
+const all=()=>[...picks,...pal];
+function render(){const A=pool(),R=all();
+  R.forEach(r=>{r.m=match(r.lab,A);r.use=r.m.find(x=>x.m.code===chosen[r.hex])||r.m[0]});
+  cols=pal.map(r=>r.use?un(r.use.m.hex):null);
+  $('count').textContent=pal.length+(pal.length===1?' main colour':' main colours')+(picks.length?', '+picks.length+' picked':'');
+  $('bar').innerHTML=pal.map(r=>`<i style="background:${r.hex};flex:${r.share.toFixed(4)}"></i>`).join('');
+  $('ownn').textContent='('+owned.size+')';$('unkl').hidden=!!line();
+  $('copy').disabled=$('copyj').disabled=!A.length;
+  $('rows').innerHTML=!A.length?`<p class="row">${$('own').checked?'No owned markers to match against here. Add yours in “Markers I own” below, or untick “Only markers I own”.':'No markers to match.'}</p>`:
+  R.map((r,i)=>{const u=r.use,w=r.lab[0]>97&&Math.hypot(r.lab[1],r.lab[2])<3;
+    return `<article class="row" data-i="${i}"><div class="pair"><div style="background:${r.hex};color:${on(r.lab)}"><span>${r.pick?'Picked':r.share<.01?'Under 1%':Math.round(r.share*100)+'% of picture'}</span><span>${r.hex}</span></div>
+    <div style="background:${u.m.hex};color:${on(u.m.lab)}"><b>${esc(u.m.code)}</b><span>${esc(u.m.name)}</span></div></div>
+    <p class="say"><span><strong>${word(u.d)}</strong>, score ${u.d.toFixed(1)}</span>${w?'<span class="soft">Or leave the paper white.</span>':''}${r.pick?`<button data-x="${i}">Remove</button>`:''}</p>
+    <div class="alt">${r.m.map(x=>`<button data-c="${esc(x.m.code)}" aria-pressed="${x===u}" title="${esc(x.m.name)}"><i style="background:${x.m.hex}"></i><span><b>${esc(x.m.code)}${x.m.sure?' *':''}</b>${x.d.toFixed(1)}</span></button>`).join('')}</div>
+    ${u.m.sure?`<p class="note">* ${esc(u.m.note)}.</p>`:''}</article>`}).join('');
+  paint()}
+$('rows').onclick=e=>{const c=e.target.closest('[data-c]'),x=e.target.closest('[data-x]');if(x){picks.splice(+x.dataset.x,1);render();return}
+  if(c){const i=+c.closest('.row').dataset.i;chosen[all()[i].hex]=c.dataset.c;render();$('rows').querySelector(`[data-i="${i}"] [data-c="${c.dataset.c}"]`)?.focus()}};
+const light=e=>{if(e.pointerType==='touch')return;const r=e.target.closest?.('.row[data-i]'),h=r?+r.dataset.i-picks.length:-1;if(h!==hot&&mode!=='wb'){hot=h<0?-1:h;paint()}};
+$('rows').onpointerover=light;$('rows').onpointerleave=()=>{if(hot>=0){hot=-1;paint()}};
+let kt;$('k').oninput=()=>{$('kn').textContent=$('k').value;clearTimeout(kt);kt=setTimeout(()=>src&&analyse(),120)};
+$('line').onchange=$('own').onchange=$('unk').onchange=render;
+async function copy(t,b){const o=b.textContent;try{await navigator.clipboard.writeText(t);b.textContent='Copied';setTimeout(()=>b.textContent=o,1600)}catch{$('out').hidden=false;$('out').value=t;$('out').select()}}
+$('copy').onclick=e=>{const s={};all().forEach(r=>{(s[r.use.m.code]??={m:r.use.m,h:[]}).h.push(r.hex)});copy(Object.values(s).map(x=>`${x.m.code} ${x.m.name} (for ${[...new Set(x.h)].join(', ')})`).join('\n'),e.currentTarget)};
+$('copyj').onclick=e=>copy(JSON.stringify(all().map(r=>({colour:r.hex,share:r.pick?null:+r.share.toFixed(4),picked:!!r.pick,chosen:r.use.m.code,matches:r.m.map(x=>({code:x.m.code,name:x.m.name,hex:x.m.hex,difference:+x.d.toFixed(2)}))})),null,2),e.currentTarget);
+
+/* ---------- owned markers, saved privately for whoever is viewing ---------- */
+let doc=null,ready=false,busy=false,dirty=false,before=null;
+const om=t=>$('ownmsg').textContent=t,num=()=>owned.size+(owned.size===1?' marker':' markers')+' on your list. ';
+async function save(){if(!doc||!ready){om(num()+'This view can’t save it, so it will be gone when you close the page.');return}
+  dirty=true;if(busy)return;busy=true;om(num()+'Saving.');
+  try{while(dirty){dirty=false;await doc.set({codes:[...owned]})}om(num()+(window.claude?.use?'Saved.':'Saved in this browser.'))}catch{om(num()+'It couldn’t be saved. Change something to try again.')}busy=false}
+function setOwned(s){before=owned;owned=s;$('undo').hidden=false;grid();render();save()}
+$('undo').onclick=()=>{const b=before;setOwned(b);$('undo').hidden=true};
+document.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>setOwned(new Set([...owned,...MK.filter(m=>m.lines.includes(b.dataset.all)).map(m=>m.code)])));
+$('clear').onclick=()=>{if(owned.size)setOwned(new Set())};
+$('addc').onclick=()=>{const s=new Set(owned),bad=[];let n=0;for(const t of $('paste').value.toUpperCase().split(/[\s,;]+/).filter(Boolean)){let c=BY[t]?t:null;if(!c){const o=MK.filter(m=>m.old.some(v=>v.toUpperCase()===t));if(o.length===1)c=o[0].code}if(c){s.add(c);n++}else bad.push(t)}
+  if(n)setOwned(s);$('paste').value=bad.join(' ');if(bad.length)setTimeout(()=>om(`${n} added. Not recognised, or an old code shared by two markers: ${bad.slice(0,12).join(', ')}${bad.length>12?' and more':''}.`),50)};
+function grid(){const g=$('grid');if(g.hidden)return;if(!g.firstChild){const F={};MK.forEach(m=>(F[m.code.replace(/\d+/,'')||'Black']??=[]).push(m));
+    g.innerHTML=Object.entries(F).map(([f,a])=>`<h3>${f}</h3><div>${a.map(m=>`<button data-o="${m.code}" title="${esc(m.name)}"><i style="background:${m.hex}"></i>${m.code}</button>`).join('')}</div>`).join('')}
+  g.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',owned.has(b.dataset.o)))}
+$('grid').onclick=e=>{const b=e.target.closest('[data-o]');if(!b)return;const s=new Set(owned);s.has(b.dataset.o)?s.delete(b.dataset.o):s.add(b.dataset.o);setOwned(s)};
+$('show').onclick=()=>{const h=$('grid').hidden=!$('grid').hidden;$('show').setAttribute('aria-expanded',!h);$('show').textContent=h?'Tick markers one by one':'Hide the marker list';grid()};
+// outside Claude the list is kept in this browser
+const KEY='ohuhu-owned';
+async function connect(){
+  if(!window.claude?.use){try{const c=JSON.parse(localStorage.getItem(KEY)||'[]');owned=new Set([...c.filter(x=>BY[x]),...owned]);doc={set:async v=>localStorage.setItem(KEY,JSON.stringify(v.codes))};ready=true;grid();render();om(owned.size?num()+'Saved in this browser.':'Your list is empty. Codes you add are saved in this browser.')}catch{om(num()+'This browser blocks saving, so the list will be gone when you close the page.')}return}
+let done=false;const lost=()=>{if(!done){done=true;om(num()+'This view can’t save changes to it.')}},t=setTimeout(lost,10000);
+  try{const use=window.claude?.use,db=use&&await use('db'),user=use&&await use('user'),id=user&&await user.id();if(!db||!id){clearTimeout(t);lost();return}
+    doc=db.doc('data/users/'+id+'/owned');
+    doc.onSnapshot(s=>{if(s.metadata?.fromCache)return;clearTimeout(t);done=true;const first=!ready;ready=true;if(busy||dirty)return;const c=s.exists?s.data().codes||[]:[];
+      if(first&&owned.size){owned=new Set([...c.filter(x=>BY[x]),...owned]);save()}else owned=new Set(c.filter(x=>BY[x]));
+      grid();render();if(!busy)om(owned.size?num()+'Saved.':'Your list is empty. Add codes once and they stay saved, private to you.')},()=>{clearTimeout(t);lost()})}catch{clearTimeout(t);lost()}}
+
+/* ---------- sample picture, drawn here ---------- */
+function sample(){const c=document.createElement('canvas');c.width=1200;c.height=860;const g=c.getContext('2d'),f=(s,d)=>{g.fillStyle=s;g.fill(new Path2D(d))};
+  const s=g.createLinearGradient(0,0,0,520);s.addColorStop(0,'#F0A9A0');s.addColorStop(.55,'#F7C99B');s.addColorStop(1,'#FBE6B4');g.fillStyle=s;g.fillRect(0,0,1200,540);
+  f('#F6F1DC','M790 330a92 92 0 1 0 184 0a92 92 0 1 0-184 0z');
+  f('#A78FC0','M0 450C120 330 230 300 340 380C430 300 560 290 700 440C840 380 960 400 1200 470V560H0z');f('#6C5A94','M0 500C150 430 300 420 420 500C620 450 900 500 1200 520V570H0z');
+  f('#4FA6A6','M0 540H1200V860H0z');f('#2F7F8C','M0 640C200 610 340 670 560 640C780 612 940 668 1200 634V860H0z');f('#1F5B73','M0 752C220 716 420 780 640 748C860 720 1020 772 1200 742V860H0z');
+  f('#FBE6B4','M800 566h160v10h-160zM830 592h110v9h-110zM850 618h64v8h-64z');
+  f('#5B3A2E','M432 200h12v450h-12z');f('#FFF8EA','M452 214C600 330 640 470 628 590H452z');f('#D9483B','M424 250C350 350 306 470 300 590H424z');f('#E9A23B','M452 500C520 496 590 500 634 510L630 548C580 536 520 534 452 540z');
+  f('#7E2F35','M252 622H690C668 700 620 726 560 730H372C312 726 272 690 252 622z');f('#FFF8EA','M259 642H683L678 658H265z');
+  f('#3F6B45','M960 860C980 760 1040 700 1200 690V860z');f('#7DA35A','M1040 860C1060 800 1110 770 1200 764V860z');
+  return c}
+
+const start=async d=>{if(d?.k){$('k').value=d.k;$('kn').textContent=d.k;$('own').checked=d.own;$('unk').checked=d.unk;const r=document.querySelector(`[name=line][value="${d.line}"]`);if(r)r.checked=true}
+  try{MK=await (await fetch('markers.json')).json()}catch{$('count').textContent='The marker list didn’t load. Reload the page to try again.';return}
+  MK.forEach(m=>{m.lab=lab(...un(m.hex));BY[m.code]=m});take(sample());say('This is a sample picture. '+HINT);
+  if(d?.picks){picks=d.picks;render()}connect()};
+window.claude?.hot?.snapshot?.(()=>({k:$('k').value,own:$('own').checked,unk:$('unk').checked,line:line(),picks:picks.map(p=>({hex:p.hex,lab:p.lab,pick:true}))}));
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+if(location.hostname==='127.0.0.1')window.__t={de,lab,findColours,match,st:()=>({pal,picks,MK,owned,src})};
+}
+</script></body></html>
